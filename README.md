@@ -8,7 +8,7 @@
 
 | 항목 | 링크 |
 |------|------|
-| 배포 URL | _(배포 후 여기에 기입)_ |
+| 배포 URL | **https://flowflowfff123.vercel.app** |
 | 고려사항 문서 | [CONSIDERATIONS.md](CONSIDERATIONS.md) |
 | AI 활용 기록 | [PROMPT_LOG.md](PROMPT_LOG.md) |
 
