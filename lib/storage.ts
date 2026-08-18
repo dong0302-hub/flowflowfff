@@ -43,12 +43,16 @@ export async function storeFile(
     return { storage: 'blob', url: blob.url, sha256, size: bytes.length };
   }
 
-  // 로컬 폴백
+  // 로컬 폴백 (Blob 토큰 미설정 시)
+  // 서버리스(Vercel)는 파일시스템이 읽기 전용이고 os.tmpdir()(=/tmp)만 쓰기 가능.
+  // 개발 환경에서도 tmp 를 쓰면 프로젝트 디렉토리를 오염시키지 않는다.
   const { writeFile, mkdir } = await import('node:fs/promises');
   const path = await import('node:path');
-  const dir = path.join(process.cwd(), 'uploads');
+  const os = await import('node:os');
+  const dir = path.join(os.tmpdir(), 'safe-file-upload');
   await mkdir(dir, { recursive: true });
-  const filePath = path.join(dir, path.basename(key));
-  await writeFile(filePath, bytes);
-  return { storage: 'local', url: `/uploads/${path.basename(key)}`, sha256, size: bytes.length };
+  const fileName = path.basename(key);
+  await writeFile(path.join(dir, fileName), bytes);
+  // 참고: tmp 저장 파일은 앱에서 서빙되지 않는다(휘발성). 영속 서빙이 필요하면 Blob 사용.
+  return { storage: 'local', url: `tmp://${fileName}`, sha256, size: bytes.length };
 }
