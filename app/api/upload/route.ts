@@ -1,22 +1,30 @@
 /**
- * POST /api/upload    실제 파일 업로드 (차단 정책 강제 적용)
+ * POST /api/upload    사진 업로드 (2MB 이내 jpg만 허용 + 차단 정책 강제 적용)
  *
- * 흐름: 파일 수신 → 크기 검증 → 확장자 차단 판정(DB 정책) → 저장 → 메타 기록
+ * 흐름: 파일 수신 → 사진 규격 검증(jpg·2MB) → 확장자 차단 판정(DB 정책)
+ *       → JPEG 매직바이트 검증 → 저장 → 메타 기록
  * 차단 정책은 "업로드 시점"의 DB 상태를 조회해 적용한다.
  */
 import { ok, fail } from '@/lib/http';
-import { evaluateUpload, extractExtension } from '@/lib/extensions';
+import {
+  evaluateUpload,
+  extractExtension,
+  validatePhotoUpload,
+} from '@/lib/extensions';
 import { getActiveBlockedSet, insertUploadedFile } from '@/lib/repository';
 import { storeFile } from '@/lib/storage';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const DEFAULT_MAX_BYTES = 10 * 1024 * 1024; // 10MB
-
-function maxBytes(): number {
-  const v = Number(process.env.MAX_UPLOAD_BYTES);
-  return Number.isFinite(v) && v > 0 ? v : DEFAULT_MAX_BYTES;
+/** JPEG 파일은 FF D8 FF 로 시작한다 — 확장자만 jpg 로 바꾼 위장 파일 방어. */
+function isJpeg(bytes: Buffer): boolean {
+  return (
+    bytes.length >= 3 &&
+    bytes[0] === 0xff &&
+    bytes[1] === 0xd8 &&
+    bytes[2] === 0xff
+  );
 }
 
 export async function POST(req: Request) {
@@ -31,16 +39,10 @@ export async function POST(req: Request) {
       return fail('업로드할 파일이 없습니다. (field name: file)', 400);
     }
 
-    if (file.size === 0) {
-      return fail('빈 파일은 업로드할 수 없습니다.', 400);
-    }
-
-    const limit = maxBytes();
-    if (file.size > limit) {
-      return fail(
-        `파일 크기가 허용 한도(${Math.floor(limit / 1024 / 1024)}MB)를 초과했습니다.`,
-        413,
-      );
+    // ── 사진 규격 검증: 2MB 이내 jpg 만 허용 ────────────────────────────
+    const photo = validatePhotoUpload(file.name, file.size);
+    if (!photo.ok) {
+      return fail(photo.reason, 422);
     }
 
     // ── 차단 정책 적용 (서버측 최종 방어선) ──────────────────────────────
@@ -50,8 +52,12 @@ export async function POST(req: Request) {
       return fail(verdict.reason, 422);
     }
 
-    // ── 저장 ────────────────────────────────────────────────────────────
     const bytes = Buffer.from(await file.arrayBuffer());
+    if (!isJpeg(bytes)) {
+      return fail('jpg 형식이 아닌 파일입니다. (내용 검사 실패)', 422);
+    }
+
+    // ── 저장 ────────────────────────────────────────────────────────────
     const stored = await storeFile(file.name, bytes);
 
     await insertUploadedFile({

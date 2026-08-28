@@ -8,6 +8,8 @@
 import {
   CUSTOM_EXT_MAX_LENGTH,
   FIXED_EXTENSION_SET,
+  PHOTO_ALLOWED_EXTENSION_SET,
+  PHOTO_MAX_BYTES,
 } from './constants';
 
 export type ValidationResult =
@@ -125,4 +127,31 @@ export function evaluateUpload(
   }
 
   return { blocked: false, extension: extractExtension(filename) };
+}
+
+/**
+ * 사진 업로드 규격 검증: 2MB 이내 jpg 파일만 허용.
+ * 클라이언트(UX) / 서버(최종 방어선) 양쪽에서 동일하게 사용한다.
+ */
+export function validatePhotoUpload(
+  filename: string,
+  sizeBytes: number,
+): { ok: true } | { ok: false; reason: string } {
+  const ext = extractExtension(filename);
+  if (ext === null || !PHOTO_ALLOWED_EXTENSION_SET.has(ext)) {
+    return { ok: false, reason: 'jpg 파일만 업로드할 수 있습니다.' };
+  }
+
+  if (sizeBytes <= 0) {
+    return { ok: false, reason: '빈 파일은 업로드할 수 없습니다.' };
+  }
+
+  if (sizeBytes > PHOTO_MAX_BYTES) {
+    return {
+      ok: false,
+      reason: `사진 크기는 2MB 이내여야 합니다. (현재 ${(sizeBytes / 1024 / 1024).toFixed(1)}MB)`,
+    };
+  }
+
+  return { ok: true };
 }
