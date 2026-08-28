@@ -4,8 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CUSTOM_EXT_MAX_COUNT,
   CUSTOM_EXT_MAX_LENGTH,
+  PHOTO_HEIGHT,
+  PHOTO_WIDTH,
 } from '@/lib/constants';
-import { validateCustomExtension } from '@/lib/extensions';
+import {
+  validateCustomExtension,
+  validatePhotoUpload,
+} from '@/lib/extensions';
 
 type ExtensionRow = {
   id: string;
@@ -127,7 +132,7 @@ export default function Home() {
         확인하세요.
       </p>
 
-      {/* ── 1. 파일 업로드 테스트 (메인) ───────────────────────── */}
+      {/* ── 1. 사진 업로드 (메인) ─────────────────────────────── */}
       <UploadSection activeBlocked={activeBlocked} />
 
       {/* ── 2. 차단 정책 설정 ──────────────────────────────────── */}
@@ -219,16 +224,32 @@ export default function Home() {
   );
 }
 
-// ── 파일 업로드 섹션 ─────────────────────────────────────────
+// ── 사진 업로드 섹션 ─────────────────────────────────────────
 function UploadSection({ activeBlocked }: { activeBlocked: string[] }) {
   const [drag, setDrag] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ type: 'error' | 'success'; text: string } | null>(
     null,
   );
   const inputRef = useRef<HTMLInputElement>(null);
 
+  // 컴포넌트 언마운트 시 object URL 해제
+  useEffect(() => {
+    return () => {
+      if (preview) URL.revokeObjectURL(preview);
+    };
+  }, [preview]);
+
   async function upload(file: File) {
+    // 클라이언트 선검증 (UX) — 서버에서 동일 규칙으로 최종 검증
+    const check = validatePhotoUpload(file.name, file.size);
+    if (!check.ok) {
+      setMsg({ type: 'error', text: `업로드 거부 — ${check.reason}` });
+      if (inputRef.current) inputRef.current.value = '';
+      return;
+    }
+
     setBusy(true);
     setMsg(null);
     try {
@@ -241,6 +262,10 @@ function UploadSection({ activeBlocked }: { activeBlocked: string[] }) {
         storage: string;
       }>;
       if (json.ok) {
+        setPreview((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return URL.createObjectURL(file);
+        });
         setMsg({
           type: 'success',
           text: `업로드 성공 — ${json.data.name} (${formatBytes(json.data.size)})`,
@@ -258,32 +283,67 @@ function UploadSection({ activeBlocked }: { activeBlocked: string[] }) {
 
   return (
     <section className="card card-hero">
-      <h2>파일 업로드 테스트</h2>
+      <h2>사진 업로드</h2>
       <p className="desc">
-        아래에 파일을 올리면 차단 정책이 실제로 적용됩니다.
+        2MB 이내 jpg 파일만 업로드할 수 있으며, {PHOTO_WIDTH}×{PHOTO_HEIGHT}px
+        규격으로 표시됩니다.
       </p>
 
-      <div
-        className={`drop ${drag ? 'drag' : ''}`}
-        onClick={() => inputRef.current?.click()}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDrag(true);
-        }}
-        onDragLeave={() => setDrag(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDrag(false);
-          const f = e.dataTransfer.files?.[0];
-          if (f) upload(f);
-        }}
-      >
-        <div className="drop-icon">↑</div>
-        <strong>{busy ? '업로드 중…' : '클릭하거나 파일을 드래그하세요'}</strong>
-        <p>차단 대상 파일은 서버에서 사유와 함께 거부됩니다.</p>
+      <div className="photo-row">
+        <div
+          className={`photo-frame ${drag ? 'drag' : ''}`}
+          role="button"
+          tabIndex={0}
+          aria-label="사진 업로드"
+          onClick={() => inputRef.current?.click()}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') inputRef.current?.click();
+          }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDrag(true);
+          }}
+          onDragLeave={() => setDrag(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDrag(false);
+            const f = e.dataTransfer.files?.[0];
+            if (f) upload(f);
+          }}
+        >
+          {preview ? (
+            <img src={preview} alt="업로드한 사진 미리보기" />
+          ) : (
+            <div className="photo-placeholder">
+              <span className="photo-ico">＋</span>
+              <span>{busy ? '업로드 중…' : '사진 등록'}</span>
+            </div>
+          )}
+        </div>
+
+        <div className="photo-info">
+          <ul className="photo-specs">
+            <li>
+              가로:{PHOTO_WIDTH}px 세로:{PHOTO_HEIGHT}px
+            </li>
+            <li>2MB이내 jpg만가능</li>
+          </ul>
+          <button
+            className="btn-primary"
+            onClick={() => inputRef.current?.click()}
+            disabled={busy}
+          >
+            {busy ? '업로드 중…' : '사진 선택'}
+          </button>
+          <p className="photo-hint">
+            사진을 클릭하거나 드래그해서 올릴 수도 있습니다.
+          </p>
+        </div>
+
         <input
           ref={inputRef}
           type="file"
+          accept=".jpg,.jpeg,image/jpeg"
           hidden
           onChange={(e) => {
             const f = e.target.files?.[0];

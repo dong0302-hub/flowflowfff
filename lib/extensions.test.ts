@@ -5,7 +5,9 @@ import {
   normalizeExtension,
   validateCustomExtension,
   evaluateUpload,
+  validatePhotoUpload,
 } from './extensions';
+import { PHOTO_MAX_BYTES } from './constants';
 
 describe('extractExtension', () => {
   it('일반 파일명', () => {
@@ -97,5 +99,31 @@ describe('evaluateUpload', () => {
   it('확장자 없는 파일 통과', () => {
     const r = evaluateUpload('README', blocked);
     expect(r.blocked).toBe(false);
+  });
+});
+
+describe('validatePhotoUpload', () => {
+  it('2MB 이내 jpg 통과', () => {
+    expect(validatePhotoUpload('photo.jpg', 1024 * 1024)).toEqual({ ok: true });
+  });
+  it('대문자 JPG / jpeg 도 통과', () => {
+    expect(validatePhotoUpload('PHOTO.JPG', 100).ok).toBe(true);
+    expect(validatePhotoUpload('photo.jpeg', 100).ok).toBe(true);
+  });
+  it('jpg 외 확장자 거부', () => {
+    expect(validatePhotoUpload('photo.png', 100).ok).toBe(false);
+    expect(validatePhotoUpload('photo.gif', 100).ok).toBe(false);
+  });
+  it('확장자 없으면 거부', () => {
+    expect(validatePhotoUpload('photo', 100).ok).toBe(false);
+  });
+  it('2MB 초과 거부', () => {
+    expect(validatePhotoUpload('photo.jpg', PHOTO_MAX_BYTES + 1).ok).toBe(false);
+  });
+  it('정확히 2MB 는 통과', () => {
+    expect(validatePhotoUpload('photo.jpg', PHOTO_MAX_BYTES).ok).toBe(true);
+  });
+  it('빈 파일 거부', () => {
+    expect(validatePhotoUpload('photo.jpg', 0).ok).toBe(false);
   });
 });

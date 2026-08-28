@@ -32,3 +32,20 @@ export type Kind = (typeof KIND)[keyof typeof KIND];
 
 /** 고정 확장자 집합 (빠른 조회용). */
 export const FIXED_EXTENSION_SET: ReadonlySet<string> = new Set(FIXED_EXTENSIONS);
+
+/* ── 사진 업로드 규격 ──────────────────────────────────────────
+ * 2MB 이내 jpg 파일만 허용, 화면 표시는 150×194px.
+ * (.jpeg 는 .jpg 와 동일 포맷이므로 함께 허용)
+ */
+export const PHOTO_ALLOWED_EXTENSIONS = ['jpg', 'jpeg'] as const;
+
+export const PHOTO_ALLOWED_EXTENSION_SET: ReadonlySet<string> = new Set(
+  PHOTO_ALLOWED_EXTENSIONS,
+);
+
+/** 사진 최대 크기: 2MB */
+export const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
+
+/** 사진 표시 규격(px) */
+export const PHOTO_WIDTH = 150;
+export const PHOTO_HEIGHT = 194;
